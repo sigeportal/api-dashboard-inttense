@@ -256,7 +256,7 @@ begin
     Query.Clear;
     Query.Add('SELECT COUNT(DISTINCT v.VEN_CODIGO) AS TOTAL FROM VENDAS v '
       + ' LEFT JOIN FUNCIONARIOS fu ON fu.FUN_CODIGO = COALESCE(NULLIF(v.VEN_VENDEDOR, 0), v.VEN_FUN) '
-      + ' LEFT JOIN FATURAMENTOS f ON f.FAT_DESCRICAO = v.VEN_CODIGO '
+      + ' LEFT JOIN FATURAMENTOS f ON f.FAT_DESCRICAO = v.VEN_CODIGO AND f.FAT_TIPO = 1 '
       + ' LEFT JOIN CLIENTES c ON c.CLI_CODIGO = f.FAT_CLI '
       + WhereClause);
 
@@ -284,7 +284,7 @@ begin
       + ' c.CLI_CODIGO, c.CLI_NOME, c.CLI_FONE, c.CLI_EMAIL, c.CLI_CELULAR, c.CLI_CNPJ_CPF '
       + ' FROM VENDAS v '
       + ' LEFT JOIN FUNCIONARIOS fu ON fu.FUN_CODIGO = COALESCE(NULLIF(v.VEN_VENDEDOR, 0), v.VEN_FUN) '
-      + ' LEFT JOIN FATURAMENTOS f ON f.FAT_DESCRICAO = v.VEN_CODIGO '
+      + ' LEFT JOIN FATURAMENTOS f ON f.FAT_DESCRICAO = v.VEN_CODIGO AND f.FAT_TIPO = 1 '
       + ' LEFT JOIN CLIENTES c ON c.CLI_CODIGO = f.FAT_CLI '
       + WhereClause
       + ' ORDER BY v.VEN_CODIGO DESC ';
@@ -332,7 +332,7 @@ begin
     + ' c.CLI_CODIGO, c.CLI_NOME, c.CLI_FONE, c.CLI_EMAIL, c.CLI_CELULAR, c.CLI_CNPJ_CPF '
     + ' FROM VENDAS v '
     + ' LEFT JOIN FUNCIONARIOS fu ON fu.FUN_CODIGO = COALESCE(NULLIF(v.VEN_VENDEDOR, 0), v.VEN_FUN) '
-    + ' LEFT JOIN FATURAMENTOS f ON f.FAT_DESCRICAO = v.VEN_CODIGO '
+    + ' LEFT JOIN FATURAMENTOS f ON f.FAT_DESCRICAO = v.VEN_CODIGO AND f.FAT_TIPO = 1 '
     + ' LEFT JOIN CLIENTES c ON c.CLI_CODIGO = f.FAT_CLI '
     + ' WHERE v.VEN_CODIGO = :ID');
   Query.AddParam('ID', id);
@@ -361,11 +361,13 @@ begin
     
     // Consulta parcelas e faturamento associados a venda via FATURAMENTOS e RECEBIMENTOS
     Query.Add('SELECT f.FAT_DATA AS data_pf, r.REC_DUPLICATA AS duplicata, r.REC_VENCIMENTO AS vencimento, '
-      + ' COALESCE(r.REC_TIPO, ''CARTEIRA'') AS tipo_pgm, '
+      + ' COALESCE(NULLIF(TRIM(tp.TP_DESCRICAO), ''''), NULLIF(TRIM(r.REC_TIPO), ''''), ''CARTEIRA'') AS tipo_pgm, '
       + ' (COALESCE(r.REC_VALOR, 0) + COALESCE(r.REC_JUROS, 0) - COALESCE(r.REC_DESCONTOS, 0)) AS valor '
       + ' FROM FATURAMENTOS f '
       + ' JOIN RECEBIMENTOS r ON r.REC_FAT = f.FAT_CODIGO '
-      + ' WHERE f.FAT_DESCRICAO = :VENDA '
+      + ' LEFT JOIN TIPO_PGM tp ON tp.TP_CODIGO = r.REC_CON '
+      + ' WHERE f.FAT_DESCRICAO = :VENDA AND f.FAT_TIPO = 1 '
+      + ' AND COALESCE(r.REC_SITUACAO, 0) < 3 '
       + ' ORDER BY r.REC_VENCIMENTO');
     Query.AddParam('VENDA', id);
     Query.Open;

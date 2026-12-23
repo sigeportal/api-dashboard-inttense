@@ -260,13 +260,14 @@ begin
   aJson := TJSONArray.Create;
   try
     Query.Add('SELECT COALESCE(g.GRU_NOME, ''SEM GRUPO'') AS NOME, '
-      + ' SUM(COALESCE(ve.VE_VALOR, 0)) AS VALOR, '
-      + ' SUM(COALESCE(ve.VE_LUCRO, 0)) AS LUCRO '
+      + ' SUM(CASE WHEN UPPER(COALESCE(TRIM(ve.VE_TIPO_VENDA), '''')) = ''TROCA'' THEN -COALESCE(ve.VE_VALOR, 0) ELSE COALESCE(ve.VE_VALOR, 0) END) AS VALOR, '
+      + ' SUM(CASE WHEN UPPER(COALESCE(TRIM(ve.VE_TIPO_VENDA), '''')) = ''TROCA'' THEN -COALESCE(ve.VE_LUCRO, 0) ELSE COALESCE(ve.VE_LUCRO, 0) END) AS LUCRO '
       + ' FROM VENDAS v '
       + ' JOIN VEN_EST ve ON ve.VE_VEN = v.VEN_CODIGO '
       + ' JOIN PRODUTOS p ON p.PRO_CODIGO = ve.VE_PRO '
       + ' LEFT JOIN GRUPOS g ON g.GRU_CODIGO = p.PRO_GRU '
       + ' WHERE (v.VEN_DATAC IS NULL OR v.VEN_DATAC = ''01/01/1900'' OR v.VEN_DATAC = ''1900-01-01'') '
+      + ' AND COALESCE(ve.VE_ESTADO, ''I'') <> ''C'' '
       + ' AND (v.VEN_DATA BETWEEN :DATE1 AND :DATE2) '
       + ' GROUP BY 1 '
       + ' ORDER BY 2 DESC');
@@ -310,11 +311,13 @@ begin
   aJson := TJSONArray.Create;
   try
     Query.Add('SELECT v.VEN_DATA AS DATA_VEN, '
-      + ' SUM(COALESCE(v.VEN_VALOR, 0)) AS VALOR, '
+      + ' SUM(CASE WHEN UPPER(COALESCE(TRIM(ve.VE_TIPO_VENDA), '''')) = ''TROCA'' THEN -COALESCE(ve.VE_VALOR, 0) ELSE COALESCE(ve.VE_VALOR, 0) END) AS VALOR, '
       + ' MAX(COALESCE(v.VEN_VALOR, 0)) AS MAIOR_VENDA, '
-      + ' COUNT(v.VEN_CODIGO) AS QUANTIDADE '
+      + ' COUNT(DISTINCT v.VEN_CODIGO) AS QUANTIDADE '
       + ' FROM VENDAS v '
+      + ' JOIN VEN_EST ve ON ve.VE_VEN = v.VEN_CODIGO '
       + ' WHERE (v.VEN_DATAC IS NULL OR v.VEN_DATAC = ''01/01/1900'' OR v.VEN_DATAC = ''1900-01-01'') '
+      + ' AND COALESCE(ve.VE_ESTADO, ''I'') <> ''C'' '
       + ' AND (v.VEN_DATA BETWEEN :DATE1 AND :DATE2) '
       + ' GROUP BY v.VEN_DATA '
       + ' ORDER BY v.VEN_DATA');
@@ -359,9 +362,11 @@ begin
   aJson := TJSONArray.Create;
   try
     Query.Add('SELECT SUBSTRING(CAST(v.VEN_HORA AS VARCHAR(15)) FROM 1 FOR 2) AS HORA, '
-      + ' SUM(COALESCE(v.VEN_VALOR, 0)) AS VALOR '
+      + ' SUM(CASE WHEN UPPER(COALESCE(TRIM(ve.VE_TIPO_VENDA), '''')) = ''TROCA'' THEN -COALESCE(ve.VE_VALOR, 0) ELSE COALESCE(ve.VE_VALOR, 0) END) AS VALOR '
       + ' FROM VENDAS v '
+      + ' JOIN VEN_EST ve ON ve.VE_VEN = v.VEN_CODIGO '
       + ' WHERE (v.VEN_DATAC IS NULL OR v.VEN_DATAC = ''01/01/1900'' OR v.VEN_DATAC = ''1900-01-01'') '
+      + ' AND COALESCE(ve.VE_ESTADO, ''I'') <> ''C'' '
       + ' AND (v.VEN_DATA BETWEEN :DATE1 AND :DATE2) '
       + ' AND v.VEN_HORA IS NOT NULL '
       + ' GROUP BY 1 '
@@ -415,11 +420,12 @@ begin
   aJson := TJSONArray.Create;
   try
     Query.Add('SELECT v.VEN_DATA AS DATA_VEN, '
-      + ' SUM(COALESCE(ve.VE_VALOR, 0)) AS VALOR, '
-      + ' SUM(COALESCE(ve.VE_LUCRO, 0)) AS MARGEM_LUCRO '
+      + ' SUM(CASE WHEN UPPER(COALESCE(TRIM(ve.VE_TIPO_VENDA), '''')) = ''TROCA'' THEN -COALESCE(ve.VE_VALOR, 0) ELSE COALESCE(ve.VE_VALOR, 0) END) AS VALOR, '
+      + ' SUM(CASE WHEN UPPER(COALESCE(TRIM(ve.VE_TIPO_VENDA), '''')) = ''TROCA'' THEN -COALESCE(ve.VE_LUCRO, 0) ELSE COALESCE(ve.VE_LUCRO, 0) END) AS MARGEM_LUCRO '
       + ' FROM VENDAS v '
       + ' JOIN VEN_EST ve ON ve.VE_VEN = v.VEN_CODIGO '
       + ' WHERE (v.VEN_DATAC IS NULL OR v.VEN_DATAC = ''01/01/1900'' OR v.VEN_DATAC = ''1900-01-01'') '
+      + ' AND COALESCE(ve.VE_ESTADO, ''I'') <> ''C'' '
       + ' AND (v.VEN_DATA BETWEEN :DATE1 AND :DATE2) '
       + ' GROUP BY v.VEN_DATA '
       + ' ORDER BY v.VEN_DATA');
@@ -467,11 +473,18 @@ begin
   Query := TDatabase.Query;
   aJson := TJSONArray.Create;
   try
-    Query.Add('SELECT COALESCE(r.REC_TIPO, ''CARTEIRA'') AS TIPO_PAGAMENTO, '
-      + ' SUM(COALESCE(r.REC_VALOR, 0)) AS VALOR '
-      + ' FROM FATURAMENTOS f '
+    Query.Add('SELECT COALESCE(NULLIF(TRIM(tp.TP_DESCRICAO), ''''), '
+      + ' NULLIF(TRIM(tpv.TP_DESCRICAO), ''''), '
+      + ' NULLIF(TRIM(r.REC_TIPO), ''''), ''OUTROS'') AS TIPO_PAGAMENTO, '
+      + ' SUM(COALESCE(r.REC_VALOR, 0) + COALESCE(r.REC_JUROS, 0) - COALESCE(r.REC_DESCONTOS, 0)) AS VALOR '
+      + ' FROM VENDAS v '
+      + ' JOIN FATURAMENTOS f ON f.FAT_DESCRICAO = v.VEN_CODIGO AND f.FAT_TIPO = 1 '
       + ' JOIN RECEBIMENTOS r ON r.REC_FAT = f.FAT_CODIGO '
-      + ' WHERE (f.FAT_DATA BETWEEN :DATE1 AND :DATE2) '
+      + ' LEFT JOIN TIPO_PGM tp ON tp.TP_CODIGO = r.REC_CON '
+      + ' LEFT JOIN TIPO_PGM tpv ON tpv.TP_CODIGO = v.VEN_FORMA_PGTO '
+      + ' WHERE (v.VEN_DATAC IS NULL OR v.VEN_DATAC = ''01/01/1900'' OR v.VEN_DATAC = ''1900-01-01'') '
+      + ' AND COALESCE(r.REC_SITUACAO, 0) < 3 '
+      + ' AND (v.VEN_DATA BETWEEN :DATE1 AND :DATE2) '
       + ' GROUP BY 1 '
       + ' ORDER BY 2 DESC');
     Query.AddParam('DATE1', StartDateParam);
@@ -522,11 +535,15 @@ begin
   Query := TDatabase.Query;
   aJson := TJSONArray.Create;
   try
-    Query.Add('SELECT COALESCE(r.REC_TIPO, ''OUTROS'') AS TIPO_PAGAMENTO, '
-      + ' SUM(COALESCE(r.REC_VALOR, 0)) AS VALOR '
+    Query.Add('SELECT COALESCE(NULLIF(TRIM(tp.TP_DESCRICAO), ''''), '
+      + ' NULLIF(TRIM(r.REC_TIPO), ''''), ''OUTROS'') AS TIPO_PAGAMENTO, '
+      + ' SUM(COALESCE(r.REC_VALOR, 0) + COALESCE(r.REC_JUROS, 0) - COALESCE(r.REC_DESCONTOS, 0)) AS VALOR '
       + ' FROM RECEBIMENTOS r '
+      + ' LEFT JOIN TIPO_PGM tp ON tp.TP_CODIGO = r.REC_CON '
       + ' LEFT JOIN REC_PGM p ON p.RP_REC = r.REC_CODIGO '
-      + ' WHERE (p.RP_DATAPGM BETWEEN :DATE1 AND :DATE2 OR (p.RP_DATAPGM IS NULL AND r.REC_VENCIMENTO BETWEEN :DATE1 AND :DATE2)) '
+      + ' WHERE COALESCE(r.REC_SITUACAO, 0) < 3 '
+      + ' AND (p.RP_DATAPGM BETWEEN :DATE1 AND :DATE2 '
+      + ' OR (p.RP_DATAPGM IS NULL AND r.REC_VENCIMENTO BETWEEN :DATE1 AND :DATE2)) '
       + ' GROUP BY 1 '
       + ' ORDER BY 2 DESC');
     Query.AddParam('DATE1', StartDateParam);
