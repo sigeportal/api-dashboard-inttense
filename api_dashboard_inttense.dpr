@@ -48,9 +48,8 @@ function GetConsoleWindow: HWND; stdcall; external kernel32;
 var
   ConsoleWindow: HWND;
 begin
-  // Auto-Update desativado para a versao legada:
-  // if TAutoUpdate.CheckUpdate = 1 then
-  //   Halt(0);
+  if TAutoUpdate.CheckUpdate = 1 then
+    Halt(0);
 
   THorse
     .Use(THorseLoggerManager.HorseCallback)
